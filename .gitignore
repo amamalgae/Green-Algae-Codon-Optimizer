@@ -1,0 +1,15 @@
+# User sequences are never committed. Keep proprietary CDSs (ZFNs etc.) local.
+data/seq/
+*.fa
+*.fasta
+*.pep
+!schema/*.json
+
+# Genome / annotation inputs (large, redistributable only under their own terms)
+data/genomes/
+*.gff3
+*.gff
+*.gtf
+
+node_modules/
+dist/

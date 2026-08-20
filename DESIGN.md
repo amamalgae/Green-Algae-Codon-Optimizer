@@ -182,21 +182,84 @@ cli/          … Node CLI（バッチ処理・CI 用）
 
 ※ 上記の数値はフォーマット説明用のプレースホルダであり、実測値は modelbuilder で生成する。
 
-### 2.3 同梱モデルと *Auxenochlorella* モデル
+### 2.3 緑藻共通モデル（multi-species）と *A. protothecoides* 優先ルール
 
-| モデル | 用途 | 入手方法 |
+ツールは **C. reinhardtii と A. protothecoides のどちらにも使えること**を要件とする。
+そのため単一種モデルではなく、**種別モデル + 緑藻共通モデル + スキャン方針**の 3 層で構成する。
+
+#### (a) 種別モデル
+
+modelbuilder が種ごとに生成する。同梱候補:
+
+| id | 種 | 位置づけ |
 |---|---|---|
-| `creinhardtii-v1` | 緑藻の一般的リファレンス／実験的裏付けが最も厚い | JGI/Phytozome annotation から modelbuilder で生成 |
-| `aprotothecoides-v1` | **本命**（宿主自身） | NCBI/JGI の *A. protothecoides* genome FASTA + GFF3 から生成 |
-| user model | 任意宿主 | 同上 |
+| `apro-utex250a` | *A. protothecoides* UTEX 250-A (A haplotype) | **本命**。IsoSeq ベースの高品質アノテーション |
+| `apro-0710` | *A. protothecoides* 0710 / UTEX 25 | 代替 |
+| `crein-v5` | *C. reinhardtii* v5.6 | 第 2 成分。実験的裏付けが最も厚い |
+| `csoro`, `cvar`, `vcar` | *C. sorokiniana*, *C. variabilis*, *V. carteri* | 共通モデルの補強（任意） |
 
-*A. protothecoides* は *C. reinhardtii* より intron 数が少なく GC 組成も異なるため、
-**Chlamydomonas の consensus をそのまま流用しない**。宿主自身の annotated intron から
-PWM を作るのが本筋。ただし intron 数が少ない場合は PWM の分散が大きくなるので、
-modelbuilder は必ず `nIntrons` と各位置の information content を表示し、
-**サンプル数が閾値（既定 300 intron）未満なら UI で警告**する。
-その場合の運用は「Auxenochlorella モデルで一次スクリーニング＋Chlamydomonas モデルでも
-スキャンして和集合を見る」を推奨（both-model モードを用意）。
+*A. protothecoides* UTEX 250-A は約 7,500 遺伝子 × 平均 5.1 introns/gene = **約 38,000 intron** が
+見込め、PWM 構築の下限（300 intron）を大きく上回る。宿主固有 PWM は問題なく作れる。
+（根拠と出典は `docs/data-requirements.md`）
+
+#### (b) 緑藻共通モデル `green-algae-common`
+
+種別モデルの **確率行列の重み付き平均**として合成する（カウントの単純プールは不可 —
+intron 数の多い種が支配してしまい、A.pro 寄せにならない）。
+
+```
+p_common(i,b) = Σ_h w_h · p_h(i,b)          Σ w_h = 1
+q_common(b)   = Σ_h w_h · q_h(b)
+既定の重み: apro 0.60, crein 0.25, その他緑藻 0.15   （UI で変更可）
+```
+
+合成モデルは **元の種別行列も内部に保持**し、共通スコアと種別スコアを常に併記できるようにする。
+`intronLength` と `calibration` は平均化せず、**種別のものをそのまま保持**する
+（長さ分布は種差が大きく、A.pro 179 bp vs 近縁種 206/272 bp。平均化すると意味を失う）。
+
+#### (c) スキャン方針（host モード）
+
+| モード | 挙動 |
+|---|---|
+| `apro` | A.pro モデルのみ |
+| `crein` | C. reinhardtii モデルのみ |
+| `green-algae`（**既定**） | **union**: 各モデルの「閾値超過量」の最大値をリスクとする |
+
+union の定義（モデル間でスコアスケールが違うので、生スコアの max では比較にならない）:
+
+```
+risk_h = S_norm,h − threshold_h        （threshold_h は各モデル自身のキャリブレーション由来）
+risk    = max_h risk_h
+```
+
+つまり **どちらかの宿主で危険なら flag する**（安全側）。表には必ず種別スコアを並べ、
+「どの宿主由来のヒットか」がユーザーに見えるようにする。
+
+#### (d) コンフリクト解決 = *A. protothecoides* 優先
+
+種間で判断が割れた場合のルールを明示的に固定する:
+
+| 場面 | ルール |
+|---|---|
+| **検出**（flag するか） | union（安全側）。ただし `--conflict=apro` 指定時は A.pro モデルの判定を採用 |
+| **修復コドンの選択** | **A.pro 優先**。CAI 参照は A.pro 0.7 / C.rein 0.3 の加重 |
+| **rare codon の下限** | **どちらの宿主でも下限以上**であることを要求（union、安全側） |
+| **同点時の順位** | A.pro のコドン使用頻度が高い方を選ぶ |
+| **intron 長事前分布** | 有効化した種別モデルのうち **A.pro のものを既定**で使用 |
+
+この「検出は union / 選択は A.pro 優先」という非対称が意図的な設計である点を、
+UI とレポートの両方に明記する。
+
+#### (e) 緑藻の splicing 統計から来る設計上の含意
+
+*A. protothecoides* UTEX 250-A では、タンパク質配列を変える alternative isoform のうち
+retained intron 31%、alternative 5′/3′ splice site 18%、**exon skipping <1%** である。
+
+- exon skipping がほぼ無い＋ intron が短い（平均 179 bp）＝ **intron definition** が支配的。
+  本設計の donor–acceptor ペアリング（イントロン単位で候補を組む）は機構的に正しい。
+- alternative 5′/3′ splice site が 18% ある = 潜在部位が実際に使われる素地がある。
+- 一方 retained intron が最多 = **弱い cryptic intron はそもそも spliced されない**ことが多い。
+  閾値を下げて弱い部位まで潰すのは費用対効果が悪い、という判断を裏付ける。
 
 ### 2.4 modelbuilder（宿主モデル構築）
 
@@ -213,8 +276,13 @@ modelbuilder は必ず `nIntrons` と各位置の information content を表示�
    - decoy 分布 = 宿主 CDS からランダムに取った同長窓（core motif を持つものだけを decoy にする＝
      「GT を含むが実際は donor でない窓」との識別能を測るのが正しい）
    - 推奨閾値 = true 分布の p5（感度 95%）。その時の decoy 由来 false positive/kb を併記
-7. codon usage 表も同じ annotation の CDS から生成
-8. JSON をダウンロード保存（以後オフラインで再利用）
+7. **branch point は EM で学習**する。アノテーションに BP 位置は無く、緑藻の BP consensus も
+   確立していないため、実 intron の 3′ 末端 −40..−18 窓を入力として degenerate motif を
+   期待値最大化（mini-MEME 相当）で推定する。得られた motif の information content が低い場合は
+   「BP 項は情報量が乏しい」と UI に表示し、既定重みを下げる
+   （donor + acceptor + polypyrimidine を主軸にする）
+8. codon usage 表も同じ annotation の CDS から生成
+9. JSON をダウンロード保存（以後オフラインで再利用）
 
 ---
 
@@ -407,7 +475,7 @@ UI 上の常設注意書き:
 
 ---
 
-## 7. CLI（Phase 2）
+## 7. CLI（Phase 1）
 
 ```
 algae-splice scan  --model aprotothecoides-v1.json --in zfn01.fa --json out.json
@@ -430,6 +498,9 @@ core を共有するので web と結果が一致する（一致することを�
 - **決定性**: 同一入力で bit-identical 出力
 - **CLI/web 一致**: 同一入力・同一モデルで run JSON が一致
 - **UNFIXABLE**: `ATGTGGATGTGG` のような選択肢のない配列で正しく報告されること
+- **ZFN scaffold の既知ホットスポット**（`docs/zfn-hotspots.md`）を回帰テストに使う。
+  ZFN は保存モチーフを繰り返すため、コドン最適化器の出力に同じ donor 様配列が再発しやすい。
+  これらが検出され、1 コドンの synonymous 置換で解消されることをテストで固定する
 - （nice-to-have）Weiner 2018 の construct 2 と 3 が入手できれば、
   construct 2 に本ツールを適用した結果が construct 3 の編集位置とどれだけ一致するかを
   ベンチマークとして記録する
@@ -440,9 +511,13 @@ core を共有するので web と結果が一致する（一致することを�
 
 | Phase | 内容 | 完了条件 |
 |---|---|---|
-| **1** | core（sequence / pwm / model / scanSplice / pairIntron / constraints / repair）+ 最小 UI + Chlamydomonas モデル同梱 | CDS を貼ると部位一覧が出て、修復後 FASTA が落とせる |
-| **2** | modelbuilder（GFF3+FASTA → モデル JSON）+ *A. protothecoides* モデル生成 + キャリブレーション UI + CLI | 宿主自身の PWM でスキャンできる |
-| **3** | ViennaRNA WASM による 5′ ΔG チェック、トラックビュー高度化、全体 DP 再最適化モード、HTML レポート | 5′ 構造を壊さない保証が定量的に付く |
+| **1** | **modelbuilder が最優先**（流用できる既製 PWM が存在しないため、ここが critical path）。core（sequence / pwm / model / scanSplice / pairIntron / constraints / repair）+ modelbuilder + CLI。ヘッドレスで完結し、テストで検証できる範囲 | genome+GFF3 から `models/*.json` が作れ、CLI で scan / fix が通り、翻訳不変・冪等性テストが green |
+| **2** | web UI（ウィザード、トラックビュー、閾値スライダ、before/after、エクスポート）+ 緑藻共通モデルの合成 + 単一 HTML ビルド | ブラウザだけで完結し、オフラインで動く |
+| **3** | ViennaRNA WASM による 5′ ΔG チェック、全体 DP 再最適化モード、HTML レポート、branch point の EM 学習の高度化 | 5′ 構造を壊さない保証が定量的に付く |
+
+Phase 1 で同梱する数値モデルは無い。代わりに **provisional consensus model**
+（degenerate consensus 由来のプレースホルダ）を「較正されていない暫定値」と明示したうえで
+smoke test 用に入れ、実データからモデルが生成でき次第 `models/` に差し替える。
 
 ---
 

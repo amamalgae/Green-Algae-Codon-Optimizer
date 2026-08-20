@@ -1,0 +1,133 @@
+# データ要件と入手性 — 調査結果 (2026-08-20)
+
+本ツールの精度はほぼ**宿主スプライスモデル（PWM）の質**で決まる。
+実装前に「必要なデータが揃うか」を実際に調べた結果と、確定した方針を記録する。
+
+---
+
+## 1. 結論（先に要約）
+
+| 必要なもの | 状況 | 対応 |
+|---|---|---|
+| 手法の先行例（synonymous な splice-site 除去が効くという根拠） | **あり** — Weiner et al. 2018 | 参照。ただし数値は再利用不可（下記 §2） |
+| 緑藻の splice donor/acceptor の**数値 PWM**（そのまま使える形） | **見つからない** | **自前で構築する**（modelbuilder が必須経路） |
+| PWM を作るための *A. protothecoides* intron データ | **十分にある** — UTEX 250-A アノテーション（§3） | ユーザーがローカルで取得 → modelbuilder |
+| PWM を作るための *C. reinhardtii* intron データ | **ある**（Phytozome / Ensembl Protists / NCBI） | 同上 |
+| branch point consensus（緑藻） | **未確立** | 実 intron から **EM で学習**、重みは既定で低く |
+| ESE / ESS（緑藻） | **未特徴づけ** | 実装しない（ユーザー定義モチーフ枠のみ） |
+| このセッションからのゲノムデータ取得 | **不可**（§4） | ユーザーがローカルで取得、または生成済みモデル JSON をコミット |
+
+**要点: 「既製の PWM を借りてくる」経路は存在しない。modelbuilder が Phase 1 の必須項目になる。**
+
+---
+
+## 2. Weiner et al. 2018 の実装は流用できない
+
+- 論文: *Enhancing heterologous expression in Chlamydomonas reinhardtii by transcript sequence
+  optimization*, Weiner et al., Plant J. 2018, doi:10.1111/tpj.13836 (PMID 29383789)
+- 公開実装: https://github.com/iddoweiner/Coding-Sequence-optimization-for-Chlamydomonas-reinhardtii
+
+リポジトリを実際に取得して中身を確認したところ、含まれているのは
+**MATLAB Runtime 用の Windows インストーラ (`MyAppInstaller_web.exe`) と利用ガイド PDF のみ**で、
+ソースコードも PSSM データも入っていない。
+
+さらに利用ガイド (Chlamy Sequence Optimizer User Guide) を読むと、GUI が提供する
+codon selection method は
+
+- most frequent codons
+- optimal codons and folding
+- ChimerMap
+- mimic original host
+
+の 4 つで、**splice-site 除去は公開 GUI の機能として存在しない**。
+論文中の splice-site 除去は公開ツールに含まれない独自ステップだったと解釈できる。
+
+→ 論文の PSSM 閾値（0.42 等）を追試するには、**同等の PSSM を自分で作る**しかない。
+　 本設計ではむしろそれを正面に据える（すべてのスコアを見せる方針とも整合する）。
+
+---
+
+## 3. *A. protothecoides* の intron データは十分にある
+
+According to PubMed, *Auxenochlorella protothecoides* UTEX 250-A について
+PacBio IsoSeq + Illumina RNA-seq を根拠にした高精度な構造アノテーションが報告されている
+([DOI](https://doi.org/10.1101/2025.02.07.637104), PMC12633428)。同論文から:
+
+- protein-coding gene 数: **A haplotype 7,509 / B haplotype 7,515**（UTEX 250 は allodiploid hybrid）
+- **平均 5.1 introns/gene、平均 intron 長 179 bp**
+  （比較対象の近縁 2 種はそれぞれ 7.3 introns/206 bp、7.8 introns/272 bp）
+- gene model の 2/3 以上が複数の full-length IsoSeq read 由来
+- alternative splicing の内訳（タンパク質配列が変わる isoform のうち）:
+  **retained intron 31% / alternative 5′ or 3′ splice site 18%** / complex 51%、
+  **exon skipping は <1%**
+- 旧アセンブリ “0710”（= UTEX 25）は haploid 22.9 Mb、約 7,000 predicted genes
+
+### 設計への含意
+
+1. **7,500 遺伝子 × 5.1 = 約 38,000 intron** が見込める。
+   DESIGN.md で PWM 構築の下限としていた 300 intron を大きく上回るので、
+   **宿主固有 PWM は十分に構築可能**。Chlamydomonas consensus の流用は不要。
+2. **exon skipping が <1%** で、intron は短い（平均 179 bp）。
+   これは *intron definition* 機構が支配的であることを示すので、
+   本ツールの **donor–acceptor ペアリング（イントロン単位で候補を組む）モデルが機構的に正しい**。
+3. **alternative 5′/3′ splice site が 18%** ある = 潜在部位が実際に使われる素地がある。
+   一方 retained intron が最多という事実は、
+   「弱い cryptic intron は spliced されず保持される（＝無害）」ケースが多いことも示唆する。
+   → 閾値を下げすぎて弱い部位まで潰しにいくのは費用対効果が悪い、という設計判断を支持する。
+4. **intron 長分布は種特異的**（A.pro 179 bp vs 近縁種 206/272 bp）。
+   ペアリング時の長さ事前分布に Chlamydomonas の値を流用すると重み付けを誤る。
+   モデル JSON が `intronLength` を持つ設計は必須。
+
+---
+
+## 4. このセッションからはゲノムデータを取得できない
+
+組織の egress ポリシーにより、以下はすべて **403（CONNECT 拒否）** で到達不能:
+
+- `api.ncbi.nlm.nih.gov`, `ftp.ncbi.nlm.nih.gov`, `www.ncbi.nlm.nih.gov`
+- `ftp.ensemblgenomes.ebi.ac.uk`, `ftp.ebi.ac.uk`, `rest.ensembl.org`
+- `data.jgi.doe.gov`
+
+到達可能なのは `github.com` / `raw.githubusercontent.com` と PyPI / npm のみ。
+
+→ 運用方針:
+
+- **ツール側は困らない**。web ツールはブラウザ内で動き、ユーザーが手元のファイルを
+  ドラッグ&ドロップする設計なので、ゲノムデータがこちらに来る必要はない。
+- **同梱モデルを作るには**、ユーザーが一度 modelbuilder を回して出力された
+  **モデル JSON（数 KB）をリポジトリにコミット**するのが最も現実的。
+  provenance フィールドに出典を残せば再現性も担保される。
+
+---
+
+## 5. ユーザーがローカルで取得するもの（shopping list）
+
+各種について **genome FASTA** と **exon を含む GFF3/GTF** の 2 点。CDS FASTA は任意（無ければ GFF3 から生成）。
+
+| 優先 | 種 | 取得先 | 備考 |
+|---|---|---|---|
+| ★★★ | *A. protothecoides* UTEX 250-A | 2025 論文 ([DOI](https://doi.org/10.1101/2025.02.07.637104)) の data availability に記載の登録先 | 最高品質。IsoSeq ベース。A haplotype を既定に |
+| ★★☆ | *A. protothecoides* 0710 / UTEX 25 | NCBI | 上記が入手できない場合の代替 |
+| ★★★ | *C. reinhardtii* v5.6 | Phytozome / Ensembl Protists / NCBI GCF_000002595.2 | 共通モデルの第 2 成分。実験的裏付けが厚い |
+| ★☆☆ | *C. sorokiniana*, *C. variabilis* NC64A, *V. carteri* | NCBI / Phytozome | 共通モデルの第 3 成分（任意） |
+
+取得後の手順は 1 回だけ:
+
+```
+algae-splice build-model --genome <fa> --gff <gff3> --id apro-utex250a --out models/apro-utex250a.json
+```
+
+生成される JSON は数 KB。以後はこの JSON だけで完全オフライン運用できる。
+
+---
+
+## 6. 埋まらないギャップ（正直に記載する）
+
+- **branch point**: 緑藻の BP consensus は確立していない。アノテーションにも BP 位置は無いので、
+  実 intron の 3′ 末端 −40..−18 窓に対して **EM（mini-MEME 相当）で degenerate motif を学習**する。
+  学習できた motif の information content が低い場合は、UI で「BP 項は情報量が乏しい」と表示し、
+  既定重みを下げる（donor + acceptor + polypyrimidine を主軸にする）。
+- **ESE / ESS**: 緑藻では特徴づけられていない。実装しない。
+- **U12 型（minor spliceosome）intron**: 緑藻での存在量が不明。既定 off の option とする。
+- **実際にスプライスされるかの検証**: 配列解析では原理的に不可能。
+  RT-PCR / RNA-seq による確認は本ツールの範囲外であることをレポートに明記する。

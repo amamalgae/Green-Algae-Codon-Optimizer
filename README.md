@@ -18,7 +18,12 @@ doi:10.1111/tpj.13836）。
 **設計フェーズ。実装はまだありません。**
 
 - [DESIGN.md](DESIGN.md) — 設計書（アーキテクチャ / アルゴリズム / UI / フェーズ計画）
+- [docs/data-requirements.md](docs/data-requirements.md) — 必要データの入手性調査と確定方針
+- [docs/zfn-hotspots.md](docs/zfn-hotspots.md) — ZFN 足場に再発するホットスポット（回帰テスト素材）
 - [schema/splice-model.schema.json](schema/splice-model.schema.json) — 宿主スプライスモデルの JSON Schema
+
+対応宿主は *C. reinhardtii* と *A. protothecoides* の**両方**。既定は両者の union で検出し、
+判断が割れた場合は *A. protothecoides* を優先する（DESIGN.md §2.3）。
 
 ## 設計の要点
 
