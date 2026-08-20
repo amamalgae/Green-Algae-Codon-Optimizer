@@ -6,6 +6,14 @@ import type { Domain } from '../../src/core/pairIntron.ts';
 
 const BASE_COLOUR: Record<string, string> = { A: '#3d8a55', C: '#2f6ea8', G: '#c08a1e', T: '#b0433c' };
 
+/**
+ * Above this, the sites newly picked up score below roughly 95% of the host's real splice
+ * sites while the candidate count climbs by an order of magnitude, so the edits they cause
+ * cost codon adaptation and repeat length for no gain. Measured on real ZFN constructs; see
+ * docs/sensitivity.md.
+ */
+export const MAX_USEFUL_SENSITIVITY = 90;
+
 /** Sequence logo: letter height is that base's share of the position's information content. */
 export function SequenceLogo({ spec, model, height = 78 }: { spec: PwmSpec; model: SpliceModel; height?: number }) {
   const pwm = new Pwm(spec.counts, model.background, { pseudocount: spec.pseudocount });
@@ -59,14 +67,18 @@ export function SequenceLogo({ spec, model, height = 78 }: { spec: PwmSpec; mode
   );
 }
 
-/** Sensitivity against the false positives it costs, with the chosen point marked. */
+/**
+ * Sensitivity against the false positives it costs, with the chosen point marked and the
+ * region past the useful ceiling shaded. Past that point the extra sites picked up score
+ * below almost every real host site, so the edits they trigger are mostly noise.
+ */
 export function CalibrationCurve(
-  { calibration, sensitivity, width = 260, height = 110 }:
-  { calibration: CalibrationEntry; sensitivity: number; width?: number; height?: number },
+  { calibration, sensitivity, cap = MAX_USEFUL_SENSITIVITY, width = 300, height = 118 }:
+  { calibration: CalibrationEntry; sensitivity: number; cap?: number; width?: number; height?: number },
 ) {
   const points = [...calibration.thresholdCurve].sort((a, b) => a.sensitivity - b.sensitivity);
   const maxFp = Math.max(...points.map((p) => p.fpPerKb), 1);
-  const pad = { left: 34, right: 8, top: 8, bottom: 22 };
+  const pad = { left: 34, right: 10, top: 20, bottom: 24 };
   const x = (s: number): number => pad.left + ((s - 50) / 50) * (width - pad.left - pad.right);
   const y = (fp: number): number => height - pad.bottom - (fp / maxFp) * (height - pad.top - pad.bottom);
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.sensitivity).toFixed(1)},${y(p.fpPerKb).toFixed(1)}`).join(' ');
@@ -74,16 +86,27 @@ export function CalibrationCurve(
     Math.abs(p.sensitivity - sensitivity) < Math.abs(best.sensitivity - sensitivity) ? p : best, points[0]!);
 
   return (
-    <svg width={width} height={height} role="img" aria-label="sensitivity against false positives per kb">
+    <svg width={width} height={height} role="img"
+         aria-label={`sensitivity against false positives per kb; past ${cap}% the false positive rate climbs steeply`}>
+      <rect x={x(cap)} y={pad.top} width={width - pad.right - x(cap)} height={height - pad.top - pad.bottom}
+            fill="var(--danger)" opacity={0.09} />
+      <line x1={x(cap)} y1={pad.top} x2={x(cap)} y2={height - pad.bottom}
+            stroke="var(--danger)" strokeWidth={1} strokeDasharray="3 2" opacity={0.7} />
+      <text x={width - pad.right} y={pad.top - 7} textAnchor="end" fontSize={9} fill="var(--danger)">
+        {cap}% 超は偽陽性が急増
+      </text>
+
       <line x1={pad.left} y1={height - pad.bottom} x2={width - pad.right} y2={height - pad.bottom} stroke="var(--line)" />
       <line x1={pad.left} y1={pad.top} x2={pad.left} y2={height - pad.bottom} stroke="var(--line)" />
       <path d={path} fill="none" stroke="var(--accent)" strokeWidth={1.8} />
       <circle cx={x(current.sensitivity)} cy={y(current.fpPerKb)} r={4} fill="var(--accent)" />
-      <text x={pad.left - 4} y={pad.top + 8} textAnchor="end" fontSize={9} fill="var(--muted)">{maxFp.toFixed(0)}</text>
+
+      <text x={pad.left - 4} y={pad.top + 4} textAnchor="end" fontSize={9} fill="var(--muted)">{maxFp.toFixed(0)}</text>
       <text x={pad.left - 4} y={height - pad.bottom} textAnchor="end" fontSize={9} fill="var(--muted)">0</text>
       <text x={pad.left} y={height - 6} fontSize={9} fill="var(--muted)">50%</text>
+      <text x={x(cap)} y={height - 6} textAnchor="middle" fontSize={9} fill="var(--danger)">{cap}%</text>
       <text x={width - pad.right} y={height - 6} textAnchor="end" fontSize={9} fill="var(--muted)">100%</text>
-      <text x={width / 2} y={pad.top + 9} textAnchor="middle" fontSize={9} fill="var(--muted)">false positives / kb</text>
+      <text x={pad.left + 4} y={pad.top + 4} fontSize={9} fill="var(--muted)">false positives / kb</text>
     </svg>
   );
 }

@@ -6,7 +6,7 @@ import { repair, caiOf, type RepairResult } from '../../src/core/repair.ts';
 import { describeConstraints, DEFAULT_ENZYMES } from '../../src/core/constraints.ts';
 import { validateModel, type SpliceModel } from '../../src/core/model.ts';
 import type { Domain } from '../../src/core/pairIntron.ts';
-import { CalibrationCurve, SequenceLogo, Track } from './graphics.tsx';
+import { CalibrationCurve, MAX_USEFUL_SENSITIVITY, SequenceLogo, Track } from './graphics.tsx';
 
 // The JSON import widens tuple types to arrays, so the cast goes through unknown.
 // validateModel checks the parts that actually have to hold.
@@ -142,8 +142,12 @@ export function App() {
         <div className="row" style={{ alignItems: 'center' }}>
           <div className="col" style={{ maxWidth: 340 }}>
             <label className="field" htmlFor="sens">感度 {sensitivity}%（宿主の本物の部位のうち拾う割合）</label>
-            <input id="sens" type="range" min={50} max={99} step={1} value={sensitivity}
+            <input id="sens" type="range" min={50} max={MAX_USEFUL_SENSITIVITY} step={1} value={sensitivity}
                    onChange={(e) => { setSensitivity(Number(e.target.value)); setResult(null); }} />
+            <div className="small muted" style={{ marginTop: 2 }}>
+              上限 {MAX_USEFUL_SENSITIVITY}%。これを超えると新たに拾う部位は宿主の本物の部位の下位数 % に沈み、
+              候補数だけが桁で増えます（CAI と repeat を悪化させるだけで得るものがありません）。
+            </div>
             {analysis !== null && (
               <div className="small muted" style={{ marginTop: 4 }}>
                 donor ≥ {analysis.thresholds.donor.toFixed(4)}（偶然の期待値 {analysis.thresholds.donorFpPerKb}/kb）<br />

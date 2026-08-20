@@ -66,6 +66,7 @@ CDS 内の cryptic donor が下流の本物の acceptor と繋がる経路も探
 | `models/apro-utex250a-h2.json` | 同 haplotype 2。独立検証用（PWM の位置別確率が h1 と最大 0.002 差で一致） |
 
 - [DESIGN.md](DESIGN.md) — 設計書（アーキテクチャ / アルゴリズム / UI / フェーズ計画）
+- [docs/sensitivity.md](docs/sensitivity.md) — 感度の上限を 90% にした実測根拠
 - [docs/data-requirements.md](docs/data-requirements.md) — 必要データの入手性調査と確定方針
 - [docs/zfn-hotspots.md](docs/zfn-hotspots.md) — ZFN 足場に再発するホットスポット（回帰テスト素材）
 - [schema/splice-model.schema.json](schema/splice-model.schema.json) — 宿主スプライスモデルの JSON Schema

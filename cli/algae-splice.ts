@@ -172,6 +172,13 @@ function parseDomain(text: string): Domain {
   return { name: name ?? range!, start: Number(match[1]), end: Number(match[2]) };
 }
 
+/**
+ * Above this the newly flagged sites score below almost every real host site while the
+ * candidate count climbs by an order of magnitude. The web UI caps its slider here; the CLI
+ * warns instead, so a deliberate exploration is still possible.
+ */
+const MAX_USEFUL_SENSITIVITY = 90;
+
 interface Loaded {
   input: AnalysisInput;
   model: SpliceModel;
@@ -199,7 +206,15 @@ function loadScanInput(args: Map<string, string[]>): Loaded {
     ...(args.has('lock') ? { lockedRegions: args.get('lock')!.map((r) => parseRegion(r, 'lock')) } : {}),
     ...(args.has('domain') ? { domains: args.get('domain')!.map(parseDomain) } : {}),
   };
-  return { input, model, sensitivity: args.has('sensitivity') ? Number(args.get('sensitivity')![0]) : 80, name: path };
+  const sensitivity = args.has('sensitivity') ? Number(args.get('sensitivity')![0]) : 80;
+  if (sensitivity > MAX_USEFUL_SENSITIVITY) {
+    console.error(
+      `warning: sensitivity ${sensitivity}% is above the useful ceiling of ${MAX_USEFUL_SENSITIVITY}%. ` +
+      'The extra sites score below almost every real host site, so most edits from here are noise ' +
+      'that costs codon adaptation and repeat length. See docs/sensitivity.md.',
+    );
+  }
+  return { input, model, sensitivity, name: path };
 }
 
 function printAnalysis(analysis: Analysis, model: SpliceModel): void {
