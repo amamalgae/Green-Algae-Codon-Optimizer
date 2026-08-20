@@ -1,0 +1,17 @@
+{
+  "name": "green-algae-codon-optimizer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Removes cryptic splice sites from codon-optimized CDSs for green algae nuclear expression",
+  "scripts": {
+    "build-model": "node cli/algae-splice.ts build-model",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

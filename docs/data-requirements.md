@@ -131,3 +131,55 @@ algae-splice build-model --genome <fa> --gff <gff3> --id apro-utex250a --out mod
 - **U12 型（minor spliceosome）intron**: 緑藻での存在量が不明。既定 off の option とする。
 - **実際にスプライスされるかの検証**: 配列解析では原理的に不可能。
   RT-PCR / RNA-seq による確認は本ツールの範囲外であることをレポートに明記する。
+
+---
+
+## 7. 実測結果 — `apro-utex250a-h2` モデル (2026-08-20)
+
+*A. protothecoides* UTEX 250-A **haplotype 2**（NCBI CM116577–CM116588, BioProject PRJNA1195245）
+のアノテーション + 染色体 FASTA から実際にモデルを構築した結果。
+
+```
+algae-splice build-model --genome <fasta dir> --annotation <genbank dir> \
+  --id apro-utex250a-h2 --out models/apro-utex250a-h2.json
+```
+
+| 項目 | 値 |
+|---|---|
+| ゲノム | 12 染色体 / 21,973,450 nt |
+| 転写産物 | 10,053（うち CDS 10,053、13,492,608 nt） |
+| unique intron | 40,085（canonical 39,720） |
+| intron 末端 | **GT..AG 94.83% / GC..AG 4.26%**、その他 <0.1% |
+| intron 長 | min 36 / p1 82 / median 168 / p95 295 / p99 368 / max 5,043 |
+| 背景組成（CDS） | A 0.163 / C 0.341 / G 0.342 / T 0.154（GC 68%） |
+| donor consensus | `cAG` \| `GTgaGt` |
+| acceptor consensus | `CCCCCCCCcCCcccccg` \| `CAG` \| `Gcg` |
+| donor AUC | **0.9911** |
+| acceptor AUC | **0.9795** |
+
+### 確定した設計変更
+
+1. **`coreMotifs` の既定は `["GT","GC"]`。**
+   GC-AG が 4.26% ある（ヒトは ~0.8%）。GT のみだと donor の 4% を最初から取りこぼす。
+2. **`intronLength.min` の仮値 60 は誤り。** 実測 p1 = 82、min = 36。
+   ペアリング時の下限は p1 を使う。
+3. **branch point は弱い。** EM で学習した 7 nt motif の総情報量は **3.13 bits** しかなく、
+   実質 polypyrimidine tract の縁を拾っている。既定重みを低くし、
+   donor + acceptor + polypyrimidine を主軸にする方針を実測が支持した。
+
+### 閾値のトレードオフ（donor、CDS 1 kb あたりの偽陽性）
+
+| 感度 | 閾値 | 偽陽性/kb | 1.8 kb CDS での期待ヒット数 |
+|---|---|---|---|
+| 99% | 0.8049 | 13.06 | 24 |
+| 95% | 0.8372 | 5.83 | 10 |
+| 90% | 0.8545 | 3.83 | 7 |
+| **80%** | **0.8730** | **2.19** | **4** |
+| 70% | 0.8856 | 1.18 | 2 |
+| 50% | 0.9111 | 0.43 | 0.8 |
+
+AUC は 0.99 と高いが、CDS 中の GT/GC 窓が 13.5 Mb あたり 229 万個あるため、
+感度 95% でも偽陽性は 5.8 件/kb になる。**単独ヒットを全部潰す運用は成立しない。**
+donor–acceptor ペアリング（イントロン長 + branch point + polypyrimidine）で絞ることが前提であり、
+単独 donor を見る場合の既定感度は 95% ではなく **80% 前後**が現実的。
+この曲線はモデル JSON の `calibration.*.thresholdCurve` に格納され、UI のスライダに直結する。

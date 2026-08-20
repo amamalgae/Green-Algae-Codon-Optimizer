@@ -3,7 +3,7 @@ data/seq/
 *.fa
 *.fasta
 *.pep
-!schema/*.json
+!test/fixtures/**
 
 # Genome / annotation inputs (large, redistributable only under their own terms)
 data/genomes/

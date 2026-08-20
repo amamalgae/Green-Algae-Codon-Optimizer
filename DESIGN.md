@@ -157,7 +157,7 @@ cli/          … Node CLI（バッチ処理・CI 用）
   "donor": {
     "window": [-3, 6],
     "coreOffset": 3,
-    "coreMotifs": ["GT", "GC"],          // GC-AG minor site を許すか
+    "coreMotifs": ["GT", "GC"],          // A.pro 実測で GC-AG が 4.26%。既定で両方入れる
     "counts": [[..4 values..], ...],     // window 長 × {A,C,G,T} のカウント行列
     "pseudocount": 0.25
   },
@@ -165,7 +165,7 @@ cli/          … Node CLI（バッチ処理・CI 用）
   "branchPoint": { "length": 7, "searchWindow": [-40, -18], "branchAOffset": 4, "counts": [...] },
   "polyPyrimidine": { "window": [-25, -5], "minPyrimidineFraction": 0.6 },
 
-  "intronLength": { "min": 60, "p1": 70, "p5": 85, "median": 250, "p95": 900, "max": 5000 },
+  "intronLength": { "min": 36, "p1": 82, "p5": 94, "median": 168, "p95": 295, "p99": 368, "max": 5043 },
 
   "calibration": {
     "donor":    { "trueQuantiles": {"p1":0.51,"p5":0.58,"p50":0.74,"p95":0.90},
@@ -511,7 +511,8 @@ core を共有するので web と結果が一致する（一致することを�
 
 | Phase | 内容 | 完了条件 |
 |---|---|---|
-| **1** | **modelbuilder が最優先**（流用できる既製 PWM が存在しないため、ここが critical path）。core（sequence / pwm / model / scanSplice / pairIntron / constraints / repair）+ modelbuilder + CLI。ヘッドレスで完結し、テストで検証できる範囲 | genome+GFF3 から `models/*.json` が作れ、CLI で scan / fix が通り、翻訳不変・冪等性テストが green |
+| **1a** ✅ | modelbuilder（GenBank / GFF3 + FASTA → モデル JSON）、PWM、較正（AUC + 閾値曲線）、branch point の EM、CLI `build-model` | 完了。`models/apro-utex250a-h2.json` を生成、テスト 48 件 green |
+| **1b** | scanSplice / pairIntron / constraints / repair + CLI `scan` / `fix` | CLI で scan / fix が通り、翻訳不変・冪等性テストが green |
 | **2** | web UI（ウィザード、トラックビュー、閾値スライダ、before/after、エクスポート）+ 緑藻共通モデルの合成 + 単一 HTML ビルド | ブラウザだけで完結し、オフラインで動く |
 | **3** | ViennaRNA WASM による 5′ ΔG チェック、全体 DP 再最適化モード、HTML レポート、branch point の EM 学習の高度化 | 5′ 構造を壊さない保証が定量的に付く |
 
