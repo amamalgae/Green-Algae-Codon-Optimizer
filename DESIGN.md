@@ -84,28 +84,28 @@ cli/          … Node CLI（バッチ処理・CI 用）
 
 ### 1.3 ディレクトリ
 
+実際の構成とモジュールごとの責務は **`docs/architecture.md`** にある（そちらが正）。
+概略のみ:
+
 ```
 .
-├── DESIGN.md
-├── README.md
-├── schema/splice-model.schema.json      # 宿主モデル JSON Schema
-├── src/
-│   ├── core/
-│   │   ├── sequence.ts        # FASTA/検証/翻訳/コドン表/synonymous 集合
-│   │   ├── codonUsage.ts      # relative adaptiveness, CAI, 表の構築
-│   │   ├── pwm.ts             # PWM 構築・log-odds スコア・正規化・分位点
-│   │   ├── model.ts           # モデル JSON の読み込み/検証/バージョニング
-│   │   ├── scanSplice.ts      # donor/acceptor/BP/PPT スキャン
-│   │   ├── pairIntron.ts      # donor–acceptor ペアリング + 帰結予測
-│   │   ├── constraints.ts     # GC / repeat / homopolymer / 制限酵素 / 禁止モチーフ
-│   │   ├── repair.ts          # 最小編集修復エンジン
-│   │   ├── optimizeDP.ts      # (Phase 3) 局所項の厳密 DP 再最適化
-│   │   └── report.ts          # run JSON / CSV / HTML レポート生成
-│   ├── modelbuilder/          # genome FASTA + GFF3 → モデル JSON
-│   ├── workers/ , ui/ , models/
-├── cli/
+├── DESIGN.md                     # この設計書
+├── docs/architecture.md          # モジュール地図・不変条件・変更レシピ（最初に読む）
+├── docs/data-requirements.md     # データ入手性と実測結果
+├── docs/sensitivity.md           # 感度上限 90% の根拠
+├── docs/zfn-hotspots.md          # ZFN 足場のホットスポット
+├── schema/splice-model.schema.json
+├── models/*.json                 # 生成済み宿主モデル
+├── src/core/                     # ツール本体。純粋関数のみ、DOM 非依存
+├── src/modelbuilder/             # genome + annotation → モデル JSON
+├── cli/algae-splice.ts           # build-model / scan / fix
+├── web/                          # React UI（src/core の薄いラッパ）
+├── dist/index.html               # 単一ファイルのビルド成果物（＝配布物）
 └── test/
 ```
+
+**core がツールの本体**。UI と CLI は薄いラッパにする。これにより
+「web で確認 → CLI でバッチ」という研究ワークフローが同一ロジックで回る。
 
 ---
 
