@@ -1,5 +1,7 @@
 # Green Algae Cryptic Splice-Site Remover
 
+[![Build and publish](https://github.com/amamalgae/Green-Algae-Codon-Optimizer/actions/workflows/pages.yml/badge.svg)](https://github.com/amamalgae/Green-Algae-Codon-Optimizer/actions/workflows/pages.yml)
+
 緑藻（*Chlamydomonas reinhardtii* / *Auxenochlorella protothecoides* など）の**核発現**を
 目的とした CDS から、**アミノ酸配列を一切変えずに** cryptic splice site
 （潜在的な splice donor / acceptor / branch point）を除去するための、
