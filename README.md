@@ -15,12 +15,25 @@ doi:10.1111/tpj.13836）。
 
 ## 状態
 
-**Phase 1a 完了** — modelbuilder と宿主モデルができています。スキャン / 修復（Phase 1b）は未実装。
+**Phase 1 完了** — CLI で scan / fix まで通ります。web UI は Phase 2。
 
 ```
+# 宿主モデルを作る（一度だけ）
 node cli/algae-splice.ts build-model --genome <fasta|dir> --annotation <genbank|gff3|dir> \
   --id <id> --out models/<id>.json
+
+# CDS を走査する
+node cli/algae-splice.ts scan --model models/apro-utex250a.json --in cds.fa \
+  --sensitivity 80 --domain "1-200:ZF array" --domain "201-400:FokI"
+
+# 同義置換で cryptic splice site を除去する
+node cli/algae-splice.ts fix --model models/apro-utex250a.json --in cds.fa --out cds.fixed.fa \
+  --protect 500-700 --lock 1-45 --report report.json
 ```
+
+`--protect` は挿入した本物の intron などスキャンも編集もしない領域、`--lock` は
+スキャンはするが編集しない領域。`--upstream` / `--downstream` にベクター配列を渡すと、
+CDS 内の cryptic donor が下流の本物の acceptor と繋がる経路も探索します（編集は CDS 内のみ）。
 
 | モデル | 内容 |
 |---|---|

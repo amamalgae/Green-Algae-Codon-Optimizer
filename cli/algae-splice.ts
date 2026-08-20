@@ -9,6 +9,11 @@ import { parseGff3 } from '../src/modelbuilder/gff3.ts';
 import { buildModel } from '../src/modelbuilder/buildModel.ts';
 import { validateModel } from '../src/core/model.ts';
 import type { Transcript } from '../src/modelbuilder/annotation.ts';
+import { analyze, validateCds, type AnalysisInput, type Analysis, type Region } from '../src/core/analyze.ts';
+import { repair, caiOf } from '../src/core/repair.ts';
+import { describeConstraints, DEFAULT_ENZYMES } from '../src/core/constraints.ts';
+import type { Domain } from '../src/core/pairIntron.ts';
+import type { SpliceModel } from '../src/core/model.ts';
 
 const FASTA_EXT = new Set(['.fa', '.fasta', '.fna', '.fas']);
 const GENBANK_EXT = new Set(['.gb', '.gbk', '.gbff', '.genbank']);
@@ -142,11 +147,184 @@ function buildModelCommand(argv: string[]): void {
   console.error(`\nwrote ${out}`);
 }
 
+
+// ---------------------------------------------------------------- scan / fix
+
+function readSequence(path: string): string {
+  const text = readFileSync(path, 'utf8');
+  const body = text.startsWith('>') ? text.split('\n').slice(1).join('') : text;
+  return body.replace(/\s/g, '').toUpperCase();
+}
+
+/** "100-450" in 1-based inclusive CDS coordinates becomes a 0-based half-open range. */
+function parseRegion(text: string, label: string): Region {
+  const match = /^(\d+)-(\d+)$/.exec(text.split(':')[0] ?? '');
+  if (match === null) throw new Error(`cannot read --${label} "${text}"; expected start-end, e.g. 1-45`);
+  const name = text.split(':')[1];
+  return { start: Number(match[1]) - 1, end: Number(match[2]), ...(name === undefined ? {} : { label: name }) };
+}
+
+/** "100-200:FokI" in 1-based inclusive residue coordinates. */
+function parseDomain(text: string): Domain {
+  const [range, name] = text.split(':');
+  const match = /^(\d+)-(\d+)$/.exec(range ?? '');
+  if (match === null) throw new Error(`cannot read --domain "${text}"; expected start-end:name, e.g. 1-200:ZF array`);
+  return { name: name ?? range!, start: Number(match[1]), end: Number(match[2]) };
+}
+
+interface Loaded {
+  input: AnalysisInput;
+  model: SpliceModel;
+  sensitivity: number;
+  name: string;
+}
+
+function loadScanInput(args: Map<string, string[]>): Loaded {
+  const model = JSON.parse(readFileSync(required(args, 'model'), 'utf8')) as SpliceModel;
+  validateModel(model);
+  const path = required(args, 'in');
+  const cds = readSequence(path);
+
+  const problems = validateCds(cds);
+  if (problems.length > 0) {
+    console.error(`warning: ${path} is not a clean CDS:`);
+    for (const problem of problems) console.error(`  - ${problem}`);
+  }
+
+  const input: AnalysisInput = {
+    cds,
+    ...(args.has('upstream') ? { upstream: readSequence(args.get('upstream')![0]!) } : {}),
+    ...(args.has('downstream') ? { downstream: readSequence(args.get('downstream')![0]!) } : {}),
+    ...(args.has('protect') ? { protectedRegions: args.get('protect')!.map((r) => parseRegion(r, 'protect')) } : {}),
+    ...(args.has('lock') ? { lockedRegions: args.get('lock')!.map((r) => parseRegion(r, 'lock')) } : {}),
+    ...(args.has('domain') ? { domains: args.get('domain')!.map(parseDomain) } : {}),
+  };
+  return { input, model, sensitivity: args.has('sensitivity') ? Number(args.get('sensitivity')![0]) : 80, name: path };
+}
+
+function printAnalysis(analysis: Analysis, model: SpliceModel): void {
+  const { thresholds } = analysis;
+  console.error(
+    `model ${model.id} (${model.organism})  sensitivity ${thresholds.sensitivity}%  ` +
+    `donor >= ${thresholds.donor} (${thresholds.donorFpPerKb}/kb expected by chance)  ` +
+    `acceptor >= ${thresholds.acceptor} (${thresholds.acceptorFpPerKb}/kb)`,
+  );
+
+  const donors = analysis.hits.filter((h) => h.type === 'donor');
+  const acceptors = analysis.hits.filter((h) => h.type === 'acceptor');
+  console.error(`\n${donors.length} donor-like, ${acceptors.length} acceptor-like, ${analysis.crypticIntrons.length} cryptic intron candidates`);
+
+  if (analysis.hits.length > 0) {
+    console.error('\n  type      nt  codon  window          score  percentile');
+    for (const hit of analysis.hits) {
+      const offset = hit.boundary - analysis.layout.cdsStart;
+      const codon = offset >= 0 ? String(Math.floor(offset / 3) + 1) : '-';
+      const spec = hit.type === 'donor' ? model.donor : model.acceptor;
+      const shown = `${hit.window.slice(0, spec.coreOffset)}|${hit.window.slice(spec.coreOffset)}`;
+      console.error(
+        `  ${hit.type.padEnd(8)} ${String(offset).padStart(5)} ${codon.padStart(6)}  ${shown.padEnd(26)} ` +
+        `${hit.normalised.toFixed(4)}  ${String(hit.percentile).padStart(5)}`,
+      );
+    }
+  }
+
+  if (analysis.crypticIntrons.length > 0) {
+    console.error('\n  cryptic introns (highest composite score first)');
+    for (const intron of analysis.crypticIntrons.slice(0, 20)) {
+      const c = intron.consequence;
+      const effect = c.kind === 'in-frame-deletion'
+        ? `in-frame deletion of residues ${c.lostResidues?.[0]}-${c.lostResidues?.[1]}`
+        : c.kind === 'frameshift' ? `frameshift, premature stop at residue ${c.prematureStopAt}` : c.kind;
+      const domains = c.affectedDomains.length > 0 ? `  [${c.affectedDomains.join(', ')}]` : '';
+      console.error(
+        `  nt ${intron.start - analysis.layout.cdsStart}..${intron.end - analysis.layout.cdsStart} ` +
+        `len ${intron.length}  score ${intron.score.toFixed(4)}  ` +
+        `bp ${intron.branchPoint?.normalised.toFixed(2) ?? '-'}  py ${intron.pyrimidineFraction.toFixed(2)}  ` +
+        `-> ${effect}, ${(c.productFraction * 100).toFixed(0)}% of the protein remains${domains}`,
+      );
+    }
+  }
+}
+
+function scanCommand(argv: string[]): void {
+  const args = parseArgs(argv);
+  const { input, model, sensitivity } = loadScanInput(args);
+  const analysis = analyze(input, model, { sensitivity });
+  printAnalysis(analysis, model);
+  const jsonPath = args.get('json')?.[0];
+  if (jsonPath !== undefined) {
+    writeFileSync(jsonPath, `${JSON.stringify({ model: model.id, sensitivity, ...analysis, compiled: undefined }, null, 2)}\n`);
+    console.error(`\nwrote ${jsonPath}`);
+  }
+}
+
+function fixCommand(argv: string[]): void {
+  const args = parseArgs(argv);
+  const { input, model, sensitivity, name } = loadScanInput(args);
+  const result = repair(input, model, {
+    sensitivity,
+    ...(args.has('rare-codon-floor') ? { rareCodonFloor: Number(args.get('rare-codon-floor')![0]) } : {}),
+    ...(args.has('protect-5prime') ? { fivePrimeProtectedNt: Number(args.get('protect-5prime')![0]) } : {}),
+    ...(args.has('lone-donors') ? { includeLoneDonors: args.get('lone-donors')![0] !== 'false' } : {}),
+  });
+
+  const before = describeConstraints(input.cds, { enzymes: DEFAULT_ENZYMES });
+  const after = describeConstraints(result.sequence, { enzymes: DEFAULT_ENZYMES });
+  const changed = [...input.cds].filter((base, i) => base !== result.sequence[i]).length;
+
+  console.error(`\n${result.edits.length} edits over ${result.iterations} iterations`);
+  for (const edit of result.edits) {
+    console.error(
+      `  codon ${String(edit.codonIndex + 1).padStart(4)} ${edit.aminoAcid}  ${edit.from} -> ${edit.to}  ` +
+      `${edit.ntChanged} nt   ${edit.reason}`,
+    );
+  }
+  for (const item of result.unfixable) console.error(`  UNFIXABLE  ${item.description}`);
+
+  const row = (label: string, b: string, a: string): void =>
+    console.error(`  ${label.padEnd(24)} ${b.padStart(12)} -> ${a.padStart(12)}`);
+  console.error('\n  metric                         before           after');
+  row('donor-like sites', String(result.before.hits.filter((h) => h.type === 'donor').length),
+    String(result.after.hits.filter((h) => h.type === 'donor').length));
+  row('cryptic introns', String(result.before.crypticIntrons.length), String(result.after.crypticIntrons.length));
+  row('CAI', caiOf(input.cds, model).toFixed(4), caiOf(result.sequence, model).toFixed(4));
+  row('GC', before.gc.toFixed(4), after.gc.toFixed(4));
+  row('GC in 50 nt windows', `${before.windowedGc.min.toFixed(2)}-${before.windowedGc.max.toFixed(2)}`,
+    `${after.windowedGc.min.toFixed(2)}-${after.windowedGc.max.toFixed(2)}`);
+  row('longest homopolymer', String(before.longestHomopolymer.length), String(after.longestHomopolymer.length));
+  row('longest direct repeat', String(before.longestDirectRepeat), String(after.longestDirectRepeat));
+  row('restriction sites', String(before.restrictionSites.length), String(after.restrictionSites.length));
+  console.error(`\n  ${changed} of ${input.cds.length} nt changed (${(100 - (100 * changed) / input.cds.length).toFixed(2)}% identity), protein unchanged`);
+
+  const out = required(args, 'out');
+  mkdirSync(dirname(out), { recursive: true });
+  const label = args.get('label')?.join(' ') ?? `${name} cryptic splice sites removed with ${model.id}`;
+  writeFileSync(out, `>${label}\n${(result.sequence.match(/.{1,60}/g) ?? []).join('\n')}\n`);
+  console.error(`\nwrote ${out}`);
+
+  const reportPath = args.get('report')?.[0];
+  if (reportPath !== undefined) {
+    writeFileSync(reportPath, `${JSON.stringify({
+      model: model.id, sensitivity, edits: result.edits, unfixable: result.unfixable,
+      ntChanged: changed, before, after,
+    }, null, 2)}\n`);
+    console.error(`wrote ${reportPath}`);
+  }
+}
+
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === 'build-model') buildModelCommand(rest);
+  else if (command === 'scan') scanCommand(rest);
+  else if (command === 'fix') fixCommand(rest);
   else {
-    console.error('usage: algae-splice build-model --genome <fasta|dir> --annotation <genbank|gff3|dir> --id <id> --out <json>');
+    console.error([
+      'usage:',
+      '  algae-splice build-model --genome <fasta|dir> --annotation <genbank|gff3|dir> --id <id> --out <json>',
+      '  algae-splice scan --model <json> --in <fasta> [--sensitivity 80] [--upstream <fasta>] [--downstream <fasta>]',
+      '                    [--protect 1-45] [--lock 300-320] [--domain 1-200:ZF array] [--json <out>]',
+      '  algae-splice fix  --model <json> --in <fasta> --out <fasta> [--report <json>] [scan options]',
+    ].join('\n'));
     process.exit(1);
   }
 } catch (error) {
