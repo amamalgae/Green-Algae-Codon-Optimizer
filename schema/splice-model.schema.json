@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/amamalgae/Green-Algae-Codon-Optimizer/schema/splice-model.schema.json",
+  "title": "Host splice model",
+  "description": "Host-specific splice-site model used by the green algae cryptic splice-site remover. All coordinates are intron-relative: negative offsets are exonic (upstream of the intron for donors, downstream for acceptors), 0 is the first intron base for donors and the first exon base after the intron for acceptors.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "organism", "background", "donor", "acceptor", "intronLength"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "organism": { "type": "string" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": { "type": "string" },
+        "nIntrons": { "type": "integer", "minimum": 0 },
+        "nCds": { "type": "integer", "minimum": 0 },
+        "builtAt": { "type": "string" },
+        "builtBy": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "background": { "$ref": "#/$defs/baseFreq" },
+
+    "donor": {
+      "allOf": [{ "$ref": "#/$defs/pwm" }],
+      "description": "Window spanning the exon/intron 5' boundary. Default window [-3, 6): 3 exonic + 6 intronic bases; coreOffset 3 is the first intron base (GT)."
+    },
+    "acceptor": {
+      "allOf": [{ "$ref": "#/$defs/pwm" }],
+      "description": "Window spanning the intron/exon 3' boundary. Default window [-20, 3): 20 intronic + 3 exonic bases; coreOffset 18 is the first base of the terminal AG."
+    },
+    "branchPoint": {
+      "type": "object",
+      "required": ["length", "searchWindow", "counts"],
+      "additionalProperties": false,
+      "properties": {
+        "length": { "type": "integer", "minimum": 5, "maximum": 15 },
+        "searchWindow": {
+          "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2,
+          "description": "[start, end] relative to the last intron base (both negative, start < end), e.g. [-40, -18]."
+        },
+        "branchAOffset": { "type": "integer", "minimum": 0, "description": "Index of the branched adenosine within the motif." },
+        "counts": { "$ref": "#/$defs/counts" },
+        "pseudocount": { "type": "number", "minimum": 0, "default": 0.25 }
+      }
+    },
+    "polyPyrimidine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "window": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "minPyrimidineFraction": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+
+    "intronLength": {
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "min": { "type": "integer", "minimum": 1 },
+        "p1": { "type": "integer" }, "p5": { "type": "integer" },
+        "median": { "type": "integer" },
+        "p95": { "type": "integer" }, "p99": { "type": "integer" },
+        "max": { "type": "integer" }
+      }
+    },
+
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "donor": { "$ref": "#/$defs/calibrationEntry" },
+        "acceptor": { "$ref": "#/$defs/calibrationEntry" },
+        "branchPoint": { "$ref": "#/$defs/calibrationEntry" }
+      }
+    },
+
+    "codonUsage": {
+      "type": "object",
+      "description": "Codon -> frequency (counts or per-1000). Normalised to relative adaptiveness at load time.",
+      "propertyNames": { "pattern": "^[ACGT]{3}$" },
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    },
+    "polyASignals": { "type": "array", "items": { "type": "string", "pattern": "^[ACGTRYSWKMBDHVN]+$" } },
+    "extraForbiddenMotifs": { "type": "array", "items": { "type": "string", "pattern": "^[ACGTRYSWKMBDHVN]+$" } }
+  },
+
+  "$defs": {
+    "baseFreq": {
+      "type": "object",
+      "required": ["A", "C", "G", "T"],
+      "additionalProperties": false,
+      "properties": {
+        "A": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "C": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "G": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "T": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+      }
+    },
+    "counts": {
+      "type": "array",
+      "description": "One row per window position, each row [A, C, G, T] observed counts.",
+      "minItems": 1,
+      "items": {
+        "type": "array", "minItems": 4, "maxItems": 4,
+        "items": { "type": "number", "minimum": 0 }
+      }
+    },
+    "pwm": {
+      "type": "object",
+      "required": ["window", "coreOffset", "counts"],
+      "additionalProperties": false,
+      "properties": {
+        "window": {
+          "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2,
+          "description": "[start, end) intron-relative offsets. Window length must equal counts.length."
+        },
+        "coreOffset": { "type": "integer", "minimum": 0, "description": "Index within the window where the core dinucleotide starts." },
+        "coreMotifs": {
+          "type": "array", "items": { "type": "string", "pattern": "^[ACGT]{2}$" },
+          "default": ["GT"],
+          "description": "Dinucleotides accepted at coreOffset. Windows not matching any are not scored."
+        },
+        "counts": { "$ref": "#/$defs/counts" },
+        "pseudocount": { "type": "number", "minimum": 0, "default": 0.25 }
+      }
+    },
+    "calibrationEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trueQuantiles": { "$ref": "#/$defs/quantiles" },
+        "decoyQuantiles": { "$ref": "#/$defs/quantiles" },
+        "recommendedThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fpPerKb": { "type": "number", "minimum": 0 },
+        "nTrue": { "type": "integer", "minimum": 0 },
+        "nDecoy": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "quantiles": {
+      "type": "object",
+      "additionalProperties": { "type": "number" },
+      "propertyNames": { "pattern": "^p(0?[0-9]|[1-9][0-9]|100)$" }
+    }
+  }
+}
