@@ -19,8 +19,12 @@ doi:10.1111/tpj.13836）。
 
 ## web ツール
 
-`dist/index.html` を**ブラウザで開くだけ**です。インストール不要、単一ファイル、完全オフライン
-（外部通信は CSP で構造的に遮断。配列はどこにも送信されません）。
+**https://amamalgae.github.io/Green-Algae-Codon-Optimizer/**
+
+ページを開くだけで使えます。インストール不要、単一ファイル。
+**配列の処理はすべてブラウザ内で完結し、サーバには一切送信されません**
+（外部通信は CSP `default-src 'none'` で構造的に遮断）。
+ページを保存すればそのままオフラインでも動きます（`dist/index.html` 単体で完結）。
 
 宿主モデルは *A. protothecoides* UTEX 250-A の 2 haplotype を同梱済み。
 `build-model` で作った独自モデル JSON も読み込めます。

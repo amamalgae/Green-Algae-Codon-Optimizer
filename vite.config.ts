@@ -8,6 +8,9 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
  */
 export default defineConfig({
   root: 'web',
+  // Relative, so the page works from file://, from a project subpath on GitHub Pages,
+  // and from anywhere else it is copied to.
+  base: './',
   plugins: [react(), viteSingleFile()],
   build: {
     outDir: '../dist',
