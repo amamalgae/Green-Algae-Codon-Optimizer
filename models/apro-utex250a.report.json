@@ -1,0 +1,88 @@
+{
+  "intronsFound": 40082,
+  "intronsUsable": 40082,
+  "intronsCanonical": 39759,
+  "terminalDinucleotides": [
+    {
+      "pair": "GT..AG",
+      "count": 38062,
+      "fraction": 0.9496
+    },
+    {
+      "pair": "GC..AG",
+      "count": 1697,
+      "fraction": 0.0423
+    },
+    {
+      "pair": "GT..GG",
+      "count": 21,
+      "fraction": 0.0005
+    },
+    {
+      "pair": "GT..GC",
+      "count": 18,
+      "fraction": 0.0004
+    },
+    {
+      "pair": "CA..AG",
+      "count": 18,
+      "fraction": 0.0004
+    },
+    {
+      "pair": "GG..AG",
+      "count": 17,
+      "fraction": 0.0004
+    }
+  ],
+  "cdsUsed": 9957,
+  "cdsBases": 13426809,
+  "donorConsensus": "cAGGTGaGt",
+  "acceptorConsensus": "CCCCCCCCcCCcccccgCAGGcg",
+  "donorInformationContent": [
+    0.1564,
+    0.7902,
+    0.8719,
+    1.5505,
+    2.3987,
+    0.74,
+    0.2801,
+    0.9364,
+    0.1939
+  ],
+  "acceptorInformationContent": [
+    0.2233,
+    0.2381,
+    0.2336,
+    0.242,
+    0.2495,
+    0.2523,
+    0.2492,
+    0.2487,
+    0.2283,
+    0.2378,
+    0.2226,
+    0.1968,
+    0.2091,
+    0.1987,
+    0.1094,
+    0.3514,
+    0.1049,
+    1.1964,
+    2.6162,
+    1.5505,
+    0.3059,
+    0.1076,
+    0.0068
+  ],
+  "branchPointLogLikelihood": 8228.7,
+  "branchPointInformationContent": [
+    0.9274,
+    0.559,
+    0.7202,
+    0.2367,
+    0.1406,
+    0.237,
+    0.2903
+  ],
+  "warnings": []
+}

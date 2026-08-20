@@ -183,3 +183,33 @@ AUC は 0.99 と高いが、CDS 中の GT/GC 窓が 13.5 Mb あたり 229 万個
 donor–acceptor ペアリング（イントロン長 + branch point + polypyrimidine）で絞ることが前提であり、
 単独 donor を見る場合の既定感度は 95% ではなく **80% 前後**が現実的。
 この曲線はモデル JSON の `calibration.*.thresholdCurve` に格納され、UI のスライダに直結する。
+
+---
+
+## 8. haplotype 1 モデル `apro-utex250a`（正モデル）と交差検証 (2026-08-20)
+
+haplotype 1（NCBI **CM116589–CM116600**、locus_tag `ACKKBG_A*`、論文の A haplotype）を
+**正モデル `apro-utex250a`** とする。haplotype 2 の `apro-utex250a-h2` は独立検証用に残す。
+
+| 項目 | haplotype 1（正） | haplotype 2（検証用） |
+|---|---|---|
+| canonical intron | 39,759 | 39,720 |
+| GT..AG / GC..AG | 94.96% / 4.23% | 94.83% / 4.26% |
+| donor AUC | 0.9909 | 0.9911 |
+| acceptor AUC | 0.9794 | 0.9795 |
+| donor 閾値 @ 感度 80% | 0.8729 | 0.8730 |
+| acceptor 閾値 @ 感度 80% | 0.8763 | 0.8757 |
+| intron 長 p1 / median / p95 | 82 / 168 / 295 | 82 / 168 / 295 |
+
+### 交差検証の結果
+
+2 つの haplotype は独立にアセンブル・アノテーションされているため、
+両者から作ったモデルの一致度はモデル構築手順そのものの再現性を測る指標になる。
+
+- donor PWM の**位置ごとの塩基確率の最大差 0.0020**
+- acceptor PWM の**同 0.0022**
+- 閾値の差は 0.001 未満
+
+**実質的に同一のモデルが独立に再現された。** アノテーション由来の偶然や
+パイプラインのバグで PWM が歪んでいる可能性は、これでかなり低いと言える。
+以後は `apro-utex250a`（haplotype 1）を既定モデルとして使う。

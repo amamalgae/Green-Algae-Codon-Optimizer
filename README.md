@@ -15,7 +15,17 @@ doi:10.1111/tpj.13836）。
 
 ## 状態
 
-**設計フェーズ。実装はまだありません。**
+**Phase 1a 完了** — modelbuilder と宿主モデルができています。スキャン / 修復（Phase 1b）は未実装。
+
+```
+node cli/algae-splice.ts build-model --genome <fasta|dir> --annotation <genbank|gff3|dir> \
+  --id <id> --out models/<id>.json
+```
+
+| モデル | 内容 |
+|---|---|
+| `models/apro-utex250a.json` | *A. protothecoides* UTEX 250-A haplotype 1（既定）。canonical intron 39,759、donor AUC 0.991 / acceptor AUC 0.979 |
+| `models/apro-utex250a-h2.json` | 同 haplotype 2。独立検証用（PWM の位置別確率が h1 と最大 0.002 差で一致） |
 
 - [DESIGN.md](DESIGN.md) — 設計書（アーキテクチャ / アルゴリズム / UI / フェーズ計画）
 - [docs/data-requirements.md](docs/data-requirements.md) — 必要データの入手性調査と確定方針
