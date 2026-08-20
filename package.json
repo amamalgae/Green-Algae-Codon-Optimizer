@@ -7,11 +7,23 @@
   "scripts": {
     "build-model": "node cli/algae-splice.ts build-model",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^4.7.0",
     "typescript": "^5.7.2",
+    "vite": "^5.4.21",
+    "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   }
 }

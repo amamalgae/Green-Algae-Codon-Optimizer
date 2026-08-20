@@ -513,7 +513,8 @@ core を共有するので web と結果が一致する（一致することを�
 |---|---|---|
 | **1a** ✅ | modelbuilder（GenBank / GFF3 + FASTA → モデル JSON）、PWM、較正（AUC + 閾値曲線）、branch point の EM、CLI `build-model` | 完了。`models/apro-utex250a-h2.json` を生成、テスト 48 件 green |
 | **1b** ✅ | scanSplice / pairIntron / constraints / repair + CLI `scan` / `fix` | 完了。テスト 87 件 green（翻訳不変・冪等性・決定性・最小編集・protected/locked 尊重・UNFIXABLE 報告） |
-| **2** | web UI（ウィザード、トラックビュー、閾値スライダ、before/after、エクスポート）+ 緑藻共通モデルの合成 + 単一 HTML ビルド | ブラウザだけで完結し、オフラインで動く |
+| **2** ✅ | web UI（4 段構成、トラックビュー、sequence logo、較正曲線つき閾値スライダ、before/after、エクスポート）+ 単一 HTML ビルド | 完了。`dist/index.html` 243 KB。Chromium で light/dark 両方を検証、console error なし・外部通信ゼロ・CLI と同一結果 |
+| **2b** | 緑藻共通モデルの合成（種別 PWM の重み付き平均）と C. reinhardtii モデル、ブラウザ内 modelbuilder | 未着手。CLI の `build-model` で代替可能 |
 | **3** | ViennaRNA WASM による 5′ ΔG チェック、全体 DP 再最適化モード、HTML レポート、branch point の EM 学習の高度化 | 5′ 構造を壊さない保証が定量的に付く |
 
 Phase 1 で同梱する数値モデルは無い。代わりに **provisional consensus model**

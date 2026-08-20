@@ -15,7 +15,26 @@ doi:10.1111/tpj.13836）。
 
 ## 状態
 
-**Phase 1 完了** — CLI で scan / fix まで通ります。web UI は Phase 2。
+**Phase 2 完了** — web UI と CLI の両方が動きます。
+
+## web ツール
+
+`dist/index.html` を**ブラウザで開くだけ**です。インストール不要、単一ファイル、完全オフライン
+（外部通信は CSP で構造的に遮断。配列はどこにも送信されません）。
+
+宿主モデルは *A. protothecoides* UTEX 250-A の 2 haplotype を同梱済み。
+`build-model` で作った独自モデル JSON も読み込めます。
+
+画面は 4 段:
+
+1. **宿主モデル** — sequence logo、AUC、イントロン長分布、出典
+2. **配列** — CDS、5′/3′ コンテキスト、`protect` / `lock` 領域、ドメイン注釈
+3. **スキャン** — 感度スライダ（較正曲線つき）、構造マップ、cryptic intron 表、単独部位表
+4. **結果** — before/after 指標、編集一覧、変更箇所の配列表示、FASTA / CSV / JSON 出力
+
+再ビルドは `npm install && npm run build`。
+
+## CLI
 
 ```
 # 宿主モデルを作る（一度だけ）

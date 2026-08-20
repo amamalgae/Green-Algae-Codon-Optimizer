@@ -12,4 +12,7 @@ data/genomes/
 *.gtf
 
 node_modules/
-dist/
+
+# The single-file build is the deliverable, so it is committed.
+dist/*
+!dist/index.html
